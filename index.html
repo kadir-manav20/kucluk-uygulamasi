@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Koçluk Takip Paneli</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    @media print {
+      body { background: white !important; padding: 0 !important; }
+      .no-print { display: none !important; }
+      .only-wrong-blank[data-status="correct"] { display: none !important; }
+      #dashboard-card {
+        box-shadow: none !important;
+        border: none !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .print-break { page-break-inside: avoid; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 min-h-screen flex items-center justify-center p-4 font-sans">
+
+  <!-- 1. GİRİŞ EKRANI -->
+  <div id="login-card" class="no-print bg-white w-full max-w-md rounded-2xl shadow-lg p-8 border border-slate-200">
+    <div class="text-center mb-6">
+      <h1 class="text-2xl font-bold text-slate-800">Öğrenci Koçluk Sistemi</h1>
+      <p class="text-sm text-slate-500 mt-1">Veli ve öğrenci takip paneline giriş yapın</p>
+    </div>
+
+    <form id="login-form" class="space-y-4">
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1">E-posta</label>
+        <input id="email" type="email" value="veli.test@ornek.com" required
+          class="w-full px-4 py-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1">Şifre</label>
+        <input id="password" type="password" value="Deneme123!" required
+          class="w-full px-4 py-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+      </div>
+
+      <button type="submit"
+        class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg transition cursor-pointer">
+        Giriş Yap
+      </button>
+    </form>
+
+    <p id="error-msg" class="text-red-600 text-sm mt-4 text-center hidden"></p>
+  </div>
+
+  <!-- 2. VELİ VE SORU TAKİP PANELİ -->
+  <div id="dashboard-card" class="bg-white w-full max-w-2xl rounded-2xl shadow-lg p-6 sm:p-8 border border-slate-200 hidden my-6">
+    <!-- Üst Başlık -->
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 mb-5">
+      <div>
+        <p class="text-xs uppercase tracking-wider text-indigo-600 font-semibold">Veli &amp; Hata Takip Paneli</p>
+        <h2 id="parent-name" class="text-xl font-bold text-slate-800">Yükleniyor...</h2>
+        <p id="print-student-title" class="hidden print:block text-sm font-semibold text-indigo-700 mt-1"></p>
+        <p class="hidden print:block text-xs text-slate-500">Bu rapor sadece yanlış (Y) ve boş (B) soruları ve AI tarafından temizlenmiş metinlerini içerir.</p>
+      </div>
+      <div class="no-print flex items-center gap-2">
+        <button id="pdf-btn"
+          class="text-sm bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-3 py-1.5 rounded-lg transition cursor-pointer">
+          Hata Raporu (PDF)
+        </button>
+        <button id="logout-btn"
+          class="text-sm text-slate-500 hover:text-red-600 font-medium border border-slate-200 hover:border-red-200 px-3 py-1.5 rounded-lg transition cursor-pointer">
+          Çıkış Yap
+        </button>
+      </div>
+    </div>
+
+    <!-- ÖĞRENCİ (ÇOCUK) SEÇİCİ -->
+    <div class="no-print bg-indigo-50 border border-indigo-100 rounded-xl p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <p class="text-xs font-semibold text-indigo-700 uppercase tracking-wide">Aktif Öğrenci</p>
+        <p class="text-xs text-slate-500">Soru yüklemek ve rapor almak istediğiniz öğrenciyi seçin</p>
+      </div>
+      <select id="student-select"
+        class="px-4 py-2 rounded-lg border border-indigo-200 bg-white text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500 min-w-[200px]">
+        <option value="">Yükleniyor...</option>
+      </select>
+    </div>
+
+    <!-- YENİ: HAFTALIK İSTATİSTİK ÖZETİ (HEM EKRANDA HEM PDF'TE GÖRÜNÜR) -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+        <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Toplam</p>
+        <p id="stat-total" class="text-2xl font-bold text-slate-800 mt-0.5">0</p>
+      </div>
+      <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+        <p class="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">Doğru</p>
+        <p id="stat-correct" class="text-2xl font-bold text-emerald-700 mt-0.5">0</p>
+      </div>
+      <div class="bg-rose-50 border border-rose-200 rounded-xl p-3">
+        <p class="text-[11px] font-semibold uppercase tracking-wide text-rose-700">Yanlış (Y)</p>
+        <p id="stat-wrong" class="text-2xl font-bold text-rose-700 mt-0.5">0</p>
+      </div>
+      <div class="bg-amber-50 border border-amber-200 rounded-xl p-3">
+        <p class="text-[11px] font-semibold uppercase tracking-wide text-amber-700">Boş (B)</p>
+        <p id="stat-blank" class="text-2xl font-bold text-amber-700 mt-0.5">0</p>
+      </div>
+    </div>
+
+    <div id="top-subject-box" class="hidden mb-6 bg-violet-50 border border-violet-200 rounded-xl px-4 py-2.5 text-xs text-violet-800">
+      <strong>En çok hata/boş çıkan ders:</strong> <span id="top-subject-name" class="font-semibold">-</span>
+    </div>
+
+    <!-- Abonelik Özet Kartları (PDF'te gizlenir) -->
+    <div class="no-print grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+      <div class="bg-indigo-50 border border-indigo-100 rounded-xl p-3">
+        <p class="text-xs text-indigo-600 font-medium">Aktif Çocuk</p>
+        <p id="children-count" class="text-lg font-bold text-slate-800 mt-0.5">-</p>
+      </div>
+      <div class="bg-emerald-50 border border-emerald-100 rounded-xl p-3">
+        <p class="text-xs text-emerald-700 font-medium">Durum</p>
+        <p id="sub-status" class="text-lg font-bold text-emerald-700 mt-0.5">-</p>
+      </div>
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+        <p class="text-xs text-slate-500 font-medium">Birim Fiyat</p>
+        <p id="unit-price" class="text-lg font-bold text-slate-800 mt-0.5">-</p>
+      </div>
+      <div class="bg-slate-800 rounded-xl p-3 text-white">
+        <p class="text-xs text-slate-300 font-medium">Aylık Toplam</p>
+        <p id="total-price" class="text-lg font-bold mt-0.5">-</p>
+      </div>
+    </div>
+
+    <!-- AI DESTEKLİ SORU / DENEME YÜKLEME FORMU -->
+    <div class="no-print bg-slate-50 border border-slate-200 rounded-xl p-5 mb-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h3 class="text-base font-bold text-slate-800">Soru / Test Sayfası Yükle</h3>
+        <span class="text-xs font-semibold bg-violet-100 text-violet-700 px-2.5 py-0.5 rounded-full">✨ AI Temizleme &amp; Analiz</span>
+      </div>
+
+      <div class="bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-lg p-3 mb-4">
+        <strong>İpucu:</strong> Daha yüksek doğruluk için fotoğrafı çekmeden önce yanlış soruların yanına belirgin bir <strong>Y</strong>, boş soruların yanına <strong>B</strong> harfi yazın. AI soruyu karalamalardan temizleyip PDF raporuna hazırlar.
+      </div>
+
+      <form id="question-form" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Kayıt Türü</label>
+            <select id="q-type" required
+              class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="weekday_practice">Günlük Soru</option>
+              <option value="mock_exam">Deneme Sınavı</option>
+            </select>
+          </div>
+          <div class="flex items-end">
+            <label class="flex items-center gap-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg px-3 py-2.5 w-full cursor-pointer">
+              <input id="use-ai" type="checkbox" checked class="w-4 h-4 accent-indigo-600" />
+              <span>Y/B harfini oku ve soruyu temizleyip yeniden yaz</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label class="flex items-center justify-center gap-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-semibold text-sm py-2.5 px-4 rounded-lg cursor-pointer transition">
+            <span>📷 Kamera ile Çek</span>
+            <input id="q-camera" type="file" accept="image/*" capture="environment" class="hidden" />
+          </label>
+          <label class="flex items-center justify-center gap-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-semibold text-sm py-2.5 px-4 rounded-lg cursor-pointer transition">
+            <span>🖼️ Galeriden Çoklu Seç</span>
+            <input id="q-gallery" type="file" accept="image/*" multiple class="hidden" />
+          </label>
+        </div>
+
+        <p id="selected-files-info" class="text-xs text-slate-500">Henüz fotoğraf seçilmedi.</p>
+
+        <button id="q-submit-btn" type="submit"
+          class="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-6 py-2.5 rounded-lg transition cursor-pointer">
+          Analiz Et, Temizle ve Kaydet
+        </button>
+        <p id="q-status" class="text-xs mt-2 hidden"></p>
+      </form>
+    </div>
+
+    <!-- YÜKLENEN SORULAR LİSTESİ & FİLTRELEME -->
+    <div>
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h3 class="text-base font-bold text-slate-800">Haftalık Soru ve Hata Listesi</h3>
+        <div class="no-print flex flex-wrap items-center gap-1.5 text-xs">
+          <button type="button" data-filter="all"
+            class="filter-btn bg-indigo-600 text-white px-2.5 py-1 rounded-md font-medium cursor-pointer">Tümü</button>
+          <button type="button" data-filter="wrong_blank"
+            class="filter-btn bg-slate-100 text-slate-600 hover:bg-slate-200 px-2.5 py-1 rounded-md font-medium cursor-pointer">Yanlış + Boş</button>
+          <button type="button" data-filter="weekday_practice"
+            class="filter-btn bg-slate-100 text-slate-600 hover:bg-slate-200 px-2.5 py-1 rounded-md font-medium cursor-pointer">Günlük</button>
+          <button type="button" data-filter="mock_exam"
+            class="filter-btn bg-slate-100 text-slate-600 hover:bg-slate-200 px-2.5 py-1 rounded-md font-medium cursor-pointer">Deneme</button>
+        </div>
+      </div>
+
+      <div id="questions-list" class="space-y-3">
+        <p class="text-sm text-slate-400">Henüz yüklenmiş soru yok.</p>
+      </div>
+    </div>
+
+    <p class="no-print text-xs text-slate-400 text-center mt-6">
+      Veriler Supabase veritabanı, Storage ve Edge Functions üzerinden RLS korumasıyla çalışmaktadır.
+    </p>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://byidpbiixsrnwaijzeuz.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_oQsrJ5ijOQwmA8PSmh5yGw_A09U7LNo';
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let aktifKullaniciId = null;
+    let aktifOgrenciId = null;
+    let aktifFiltre = 'all';
+    let seciliDosyalar = [];
+
+    const loginCard = document.getElementById('login-card');
+    const dashboardCard = document.getElementById('dashboard-card');
+    const loginForm = document.getElementById('login-form');
+    const errorMsg = document.getElementById('error-msg');
+    const logoutBtn = document.getElementById('logout-btn');
+    const pdfBtn = document.getElementById('pdf-btn');
+    const questionForm = document.getElementById('question-form');
+    const qStatus = document.getElementById('q-status');
+    const qSubmitBtn = document.getElementById('q-submit-btn');
+    const qCamera = document.getElementById('q-camera');
+    const qGallery = document.getElementById('q-gallery');
+    const selectedFilesInfo = document.getElementById('selected-files-info');
+    const studentSelect = document.getElementById('student-select');
+    const printStudentTitle = document.getElementById('print-student-title');
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function dosyalariGuncelle(fileList) {
+      const yeniDosyalar = Array.from(fileList);
+      seciliDosyalar = seciliDosyalar.concat(yeniDosyalar);
+      selectedFilesInfo.textContent = seciliDosyalar.length === 0
+        ? 'Henüz fotoğraf seçilmedi.'
+        : `${seciliDosyalar.length} fotoğraf analiz ve temizleme için hazır.`;
+    }
+
+    qCamera.addEventListener('change', (e) => {
+      dosyalariGuncelle(e.target.files);
+      qCamera.value = '';
+    });
+
+    qGallery.addEventListener('change', (e) => {
+      dosyalariGuncelle(e.target.files);
+      qGallery.value = '';
+    });
+
+    studentSelect.addEventListener('change', async () => {
+      aktifOgrenciId = studentSelect.value || null;
+      const seciliMetin = studentSelect.options[studentSelect.selectedIndex]?.text || '';
+      printStudentTitle.textContent = seciliMetin ? `Öğrenci: ${seciliMetin}` : '';
+      if (aktifKullaniciId) {
+        await sorulariYukle(aktifKullaniciId);
+      }
+    });
+
+    pdfBtn.addEventListener('click', () => {
+      window.print();
+    });
+
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        aktifFiltre = btn.dataset.filter;
+        document.querySelectorAll('.filter-btn').forEach(b => {
+          b.className = 'filter-btn bg-slate-100 text-slate-600 hover:bg-slate-200 px-2.5 py-1 rounded-md font-medium cursor-pointer';
+        });
+        btn.className = 'filter-btn bg-indigo-600 text-white px-2.5 py-1 rounded-md font-medium cursor-pointer';
+        if (aktifKullaniciId) {
+          await sorulariYukle(aktifKullaniciId);
+        }
+      });
+    });
+
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorMsg.classList.add('hidden');
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+
+      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      if (error) {
+        errorMsg.textContent = 'Giriş başarısız: ' + error.message;
+        errorMsg.classList.remove('hidden');
+        return;
+      }
+
+      aktifKullaniciId = data.user.id;
+      await verileriYukle(aktifKullaniciId);
+    });
+
+    async function verileriYukle(userId) {
+      loginCard.classList.add('hidden');
+      dashboardCard.classList.remove('hidden');
+
+      const { data: profil } = await supabaseClient
+        .from('profiles')
+        .select('full_name')
+        .eq('id', userId)
+        .single();
+
+      const { data: abonelik } = await supabaseClient
+        .from('subscriptions')
+        .select('active_children_count, unit_price_tl, total_price_tl, status')
+        .eq('parent_id', userId)
+        .single();
+
+      document.getElementById('parent-name').textContent = profil ? profil.full_name : 'Veli';
+
+      if (abonelik) {
+        document.getElementById('children-count').textContent = abonelik.active_children_count;
+        document.getElementById('unit-price').textContent = `${abonelik.unit_price_tl} TL`;
+        document.getElementById('total-price').textContent = `${abonelik.total_price_tl} TL`;
+        document.getElementById('sub-status').textContent = abonelik.status === 'active' ? 'Aktif' : abonelik.status;
+      }
+
+      const { data: ogrenciler } = await supabaseClient
+        .from('students')
+        .select('id, full_name, grade_level')
+        .eq('parent_id', userId)
+        .order('created_at', { ascending: true });
+
+      studentSelect.innerHTML = '';
+      if (ogrenciler && ogrenciler.length > 0) {
+        ogrenciler.forEach(ogr => {
+          const opt = document.createElement('option');
+          opt.value = ogr.id;
+          opt.textContent = `${ogr.full_name} (${ogr.grade_level})`;
+          studentSelect.appendChild(opt);
+        });
+        aktifOgrenciId = ogrenciler[0].id;
+        printStudentTitle.textContent = `Öğrenci: ${ogrenciler[0].full_name} (${ogrenciler[0].grade_level})`;
+      } else {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'Öğrenci kaydı bulunamadı';
+        studentSelect.appendChild(opt);
+        aktifOgrenciId = null;
+      }
+
+      await sorulariYukle(userId);
+    }
+
+    questionForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (seciliDosyalar.length === 0) {
+        qStatus.textContent = 'Lütfen kamera ile çekin veya galeriden en az bir fotoğraf seçin.';
+        qStatus.className = 'text-xs mt-2 text-red-600';
+        qStatus.classList.remove('hidden');
+        return;
+      }
+      if (!aktifKullaniciId) return;
+
+      const entryType = document.getElementById('q-type').value;
+      const useAi = document.getElementById('use-ai').checked;
+
+      qSubmitBtn.disabled = true;
+      qStatus.classList.add('hidden');
+
+      let basarili = 0;
+      for (let i = 0; i < seciliDosyalar.length; i++) {
+        const file = seciliDosyalar[i];
+        qSubmitBtn.textContent = `AI Analiz & Temizleme (${i + 1}/${seciliDosyalar.length})...`;
+
+        let subject = 'Matematik';
+        let topic = 'Otomatik yüklenen soru';
+        let resultStatus = 'wrong';
+        let cleanText = '';
+
+        if (useAi) {
+          try {
+            const imageBase64 = await fileToBase64(file);
+            const { data: aiData, error: aiErr } = await supabaseClient.functions.invoke('analyze-question', {
+              body: { imageBase64, mimeType: file.type || 'image/jpeg' }
+            });
+            if (!aiErr && aiData && !aiData.error) {
+              if (aiData.subject) subject = aiData.subject;
+              if (aiData.topic) topic = aiData.topic;
+              if (aiData.clean_question_text) cleanText = aiData.clean_question_text;
+              if (['correct', 'wrong', 'blank'].includes(aiData.result_status)) {
+                resultStatus = aiData.result_status;
+              }
+            }
+          } catch (err) {
+            console.warn('AI analizi atlandı:', err);
+          }
+        }
+
+        const dosyaUzantisi = file.name.split('.').pop() || 'jpg';
+        const dosyaYolu = `${aktifKullaniciId}/${Date.now()}_${i}.${dosyaUzantisi}`;
+
+        const { error: uploadError } = await supabaseClient.storage
+          .from('soru-fotograflari')
+          .upload(dosyaYolu, file);
+
+        if (uploadError) continue;
+
+        const { error: dbError } = await supabaseClient
+          .from('question_logs')
+          .insert({
+            student_id: aktifKullaniciId,
+            child_id: aktifOgrenciId,
+            subject: subject,
+            topic: topic,
+            image_url: dosyaYolu,
+            entry_type: entryType,
+            result_status: resultStatus,
+            clean_question_text: cleanText || null
+          });
+
+        if (!dbError) basarili++;
+      }
+
+      qSubmitBtn.disabled = false;
+      qSubmitBtn.textContent = 'Analiz Et, Temizle ve Kaydet';
+      seciliDosyalar = [];
+      selectedFilesInfo.textContent = 'Henüz fotoğraf seçilmedi.';
+
+      if (basarili > 0) {
+        qStatus.textContent = `${basarili} soru analiz edilip temizlendi ve kaydedildi!`;
+        qStatus.className = 'text-xs mt-2 text-emerald-600 font-medium';
+        qStatus.classList.remove('hidden');
+        await sorulariYukle(aktifKullaniciId);
+      } else {
+        qStatus.textContent = 'Yükleme sırasında bir hata oluştu.';
+        qStatus.className = 'text-xs mt-2 text-red-600';
+        qStatus.classList.remove('hidden');
+      }
+    });
+
+    function istatistikleriGuncelle(tumSorular) {
+      let dogru = 0, yanlis = 0, bos = 0;
+      const dersHataSayisi = {};
+
+      for (const s of tumSorular) {
+        if (s.result_status === 'correct') {
+          dogru++;
+        } else if (s.result_status === 'blank') {
+          bos++;
+          dersHataSayisi[s.subject] = (dersHataSayisi[s.subject] || 0) + 1;
+        } else {
+          yanlis++;
+          dersHataSayisi[s.subject] = (dersHataSayisi[s.subject] || 0) + 1;
+        }
+      }
+
+      document.getElementById('stat-total').textContent = tumSorular.length;
+      document.getElementById('stat-correct').textContent = dogru;
+      document.getElementById('stat-wrong').textContent = yanlis;
+      document.getElementById('stat-blank').textContent = bos;
+
+      const topBox = document.getElementById('top-subject-box');
+      const topName = document.getElementById('top-subject-name');
+      const sirali = Object.entries(dersHataSayisi).sort((a, b) => b[1] - a[1]);
+      if (sirali.length > 0) {
+        topName.textContent = `${sirali[0][0]} (${sirali[0][1]} soru)`;
+        topBox.classList.remove('hidden');
+      } else {
+        topBox.classList.add('hidden');
+      }
+    }
+
+    async function sorulariYukle(userId) {
+      const listEl = document.getElementById('questions-list');
+
+      // İstatistikler için seçili öğrencinin tüm sorularını çek
+      let statQuery = supabaseClient
+        .from('question_logs')
+        .select('subject, result_status')
+        .eq('student_id', userId);
+      if (aktifOgrenciId) {
+        statQuery = statQuery.eq('child_id', aktifOgrenciId);
+      }
+      const { data: tumSorular } = await statQuery;
+      istatistikleriGuncelle(tumSorular || []);
+
+      // Liste için filtreli sorgu
+      let query = supabaseClient
+        .from('question_logs')
+        .select('id, subject, topic, entry_type, result_status, clean_question_text, image_url, created_at')
+        .eq('student_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(30);
+
+      if (aktifOgrenciId) {
+        query = query.eq('child_id', aktifOgrenciId);
+      }
+
+      if (aktifFiltre === 'weekday_practice' || aktifFiltre === 'mock_exam') {
+        query = query.eq('entry_type', aktifFiltre);
+      } else if (aktifFiltre === 'wrong_blank') {
+        query = query.in('result_status', ['wrong', 'blank']);
+      }
+
+      const { data: sorular, error } = await query;
+
+      if (error || !sorular || sorular.length === 0) {
+        listEl.innerHTML = '<p class="text-sm text-slate-400">Bu öğrenci için bu filtreye uygun soru bulunamadı.</p>';
+        return;
+      }
+
+      listEl.innerHTML = '';
+      for (const soru of sorular) {
+        const { data: signed } = await supabaseClient.storage
+          .from('soru-fotograflari')
+          .createSignedUrl(soru.image_url, 600);
+
+        const tarih = new Date(soru.created_at).toLocaleDateString('tr-TR');
+        const link = signed?.signedUrl || '#';
+        const turEtiketi = soru.entry_type === 'mock_exam' ? 'Deneme' : 'Günlük';
+        const durum = soru.result_status || 'wrong';
+
+        let durumEtiket = 'Yanlış (Y)';
+        let durumRenk = 'bg-rose-100 text-rose-700';
+        if (durum === 'correct') {
+          durumEtiket = 'Doğru';
+          durumRenk = 'bg-emerald-100 text-emerald-700';
+        } else if (durum === 'blank') {
+          durumEtiket = 'Boş (B)';
+          durumRenk = 'bg-amber-100 text-amber-800';
+        }
+
+        const temizMetinHtml = soru.clean_question_text
+          ? `<div class="mt-3 p-3 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 whitespace-pre-line leading-relaxed">
+               <p class="text-[11px] font-semibold uppercase tracking-wide text-indigo-600 mb-1">Temizlenmiş Soru Metni</p>
+               ${escapeHtml(soru.clean_question_text)}
+             </div>`
+          : '';
+
+        listEl.innerHTML += `
+          <div class="only-wrong-blank print-break bg-white border border-slate-200 rounded-xl p-4" data-status="${durum}">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <span class="inline-block text-xs font-semibold ${durumRenk} px-2 py-0.5 rounded-md mr-1.5">${durumEtiket}</span>
+                <span class="inline-block text-xs font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md mr-1.5">${turEtiketi}</span>
+                <span class="inline-block text-xs font-semibold bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-md mr-2">${soru.subject}</span>
+                <span class="text-sm font-medium text-slate-800">${escapeHtml(soru.topic || 'Not yok')}</span>
+                <p class="text-xs text-slate-400 mt-1">${tarih}</p>
+              </div>
+              <a href="${link}" target="_blank"
+                class="no-print text-xs font-semibold text-indigo-600 hover:text-indigo-800 border border-indigo-200 px-3 py-1.5 rounded-lg whitespace-nowrap">
+                Fotoğrafı Gör
+              </a>
+            </div>
+            ${temizMetinHtml}
+            <div class="hidden print:block mt-3">
+              <p class="text-[11px] font-semibold text-slate-400 mb-1">Orijinal Soru Görseli:</p>
+              <img src="${link}" alt="Soru" class="max-h-72 rounded-lg border border-slate-200" />
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    logoutBtn.addEventListener('click', async () => {
+      await supabaseClient.auth.signOut();
+      aktifKullaniciId = null;
+      aktifOgrenciId = null;
+      seciliDosyalar = [];
+      dashboardCard.classList.add('hidden');
+      loginCard.classList.remove('hidden');
+    });
+  </script>
+</body>
+</html>
