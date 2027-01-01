@@ -285,6 +285,14 @@
         <p id="total-price" class="text-lg font-bold mt-0.5">-</p>
       </div>
     </div>
+    <!-- ONAY BEKLEYEN ÜYE UYARISI -->
+<div id="pending-warning-box" class="hidden no-print bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-5 mb-6 text-sm">
+  <p class="font-bold mb-1">⏳ Üyeliğiniz Onay Bekliyor</p>
+  <p class="text-xs leading-relaxed">
+    Hesabınız oluşturuldu ancak soru yükleme ve AI analiz özelliği koç/yönetici onayı sonrasında aktif olacaktır.
+    Ödeme veya onay işleminiz tamamlandığında sayfayı yenileyerek hemen soru yüklemeye başlayabilirsiniz.
+  </p>
+</div>
 
     <!-- AI DESTEKLİ SORU / DENEME YÜKLEME FORMU -->
     <div id="upload-form-box" class="no-print bg-slate-50 border border-slate-200 rounded-xl p-5 mb-6">
@@ -814,23 +822,36 @@
     }
 
     async function abonelikKartiYukle(userId) {
-      const { data: abonelik } = await supabaseClient
-        .from('subscriptions')
-        .select('active_children_count, unit_price_tl, total_price_tl, status')
-        .eq('parent_id', userId)
-        .maybeSingle();
+  const { data: abonelik } = await supabaseClient
+    .from('subscriptions')
+    .select('active_children_count, unit_price_tl, total_price_tl, status')
+    .eq('parent_id', userId)
+    .maybeSingle();
 
-      if (abonelik) {
-        document.getElementById('children-count').textContent = abonelik.active_children_count;
-        document.getElementById('unit-price').textContent = `${abonelik.unit_price_tl} TL`;
-        document.getElementById('total-price').textContent = `${abonelik.total_price_tl} TL`;
-        const statusEl = document.getElementById('sub-status');
-        statusEl.textContent = durumTurkce(abonelik.status);
-        statusEl.className = abonelik.status === 'active'
-          ? 'text-lg font-bold text-emerald-700 mt-0.5'
-          : 'text-lg font-bold text-amber-700 mt-0.5';
-      }
+  const pendingBox = document.getElementById('pending-warning-box');
+  const uploadBox = document.getElementById('upload-form-box');
+
+  if (abonelik) {
+    document.getElementById('children-count').textContent = abonelik.active_children_count;
+    document.getElementById('unit-price').textContent = `${abonelik.unit_price_tl} TL`;
+    document.getElementById('total-price').textContent = `${abonelik.total_price_tl} TL`;
+    const statusEl = document.getElementById('sub-status');
+    statusEl.textContent = durumTurkce(abonelik.status);
+    statusEl.className = abonelik.status === 'active'
+      ? 'text-lg font-bold text-emerald-700 mt-0.5'
+      : 'text-lg font-bold text-amber-700 mt-0.5';
+
+    // Koç değilse ve abonelik active değilse soru yükleme formunu gizle, uyarı göster
+    if (!kullaniciKocMu && abonelik.status !== 'active' && aktifVeliId === aktifKullaniciId) {
+      pendingBox.classList.remove('hidden');
+      uploadBox.classList.add('hidden');
+    } else if (aktifVeliId === aktifKullaniciId) {
+      pendingBox.classList.add('hidden');
+      uploadBox.classList.remove('hidden');
     }
+  }
+}
+
 
     async function verileriYukle(userId) {
       loginCard.classList.add('hidden');
