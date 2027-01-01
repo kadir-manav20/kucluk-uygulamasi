@@ -1,10 +1,9 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
-  <link rel="icon" href="data:," />
-
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
   <title>Koçluk Takip Paneli</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -128,7 +127,7 @@
     </div>
 
     <!-- İSTATİSTİK ÖZETİ -->
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
       <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
         <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Toplam</p>
         <p id="stat-total" class="text-2xl font-bold text-slate-800 mt-0.5">0</p>
@@ -147,8 +146,35 @@
       </div>
     </div>
 
-    <div id="top-subject-box" class="hidden mb-6 bg-violet-50 border border-violet-200 rounded-xl px-4 py-2.5 text-xs text-violet-800">
+    <div id="top-subject-box" class="hidden mb-4 bg-violet-50 border border-violet-200 rounded-xl px-4 py-2.5 text-xs text-violet-800">
       <strong>En çok hata/boş çıkan ders:</strong> <span id="top-subject-name" class="font-semibold">-</span>
+    </div>
+
+    <!-- DERS & KONU BAZLI İLERLEME ÖZETİ -->
+    <div id="progress-section" class="hidden print-break bg-white border border-slate-200 rounded-xl p-4 mb-6 space-y-4">
+      <div>
+        <h3 class="text-sm font-bold text-slate-800 mb-2">Ders Bazlı Başarı Özeti</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-500">
+                <th class="py-1.5 pr-2 font-semibold">Ders</th>
+                <th class="py-1.5 px-2 font-semibold text-center">Top.</th>
+                <th class="py-1.5 px-2 font-semibold text-center text-emerald-700">D</th>
+                <th class="py-1.5 px-2 font-semibold text-center text-rose-700">Y</th>
+                <th class="py-1.5 px-2 font-semibold text-center text-amber-700">B</th>
+                <th class="py-1.5 pl-2 font-semibold w-32">Başarı</th>
+              </tr>
+            </thead>
+            <tbody id="subject-progress-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="weak-topics-box" class="hidden pt-3 border-t border-slate-100">
+        <p class="text-xs font-bold text-rose-700 mb-2">Odaklanılacak Konular (En Çok Hata/Boş)</p>
+        <ul id="weak-topics-list" class="space-y-1 text-xs text-slate-700"></ul>
+      </div>
     </div>
 
     <!-- Abonelik Özet Kartları -->
@@ -623,16 +649,36 @@
     function istatistikleriGuncelle(tumSorular) {
       let dogru = 0, yanlis = 0, bos = 0;
       const dersHataSayisi = {};
+      const dersOzet = {};
+      const konuHataSayisi = {};
 
       for (const s of tumSorular) {
+        const ders = s.subject || 'Genel';
+        const konu = (s.topic || '').trim();
+        if (!dersOzet[ders]) {
+          dersOzet[ders] = { total: 0, correct: 0, wrong: 0, blank: 0 };
+        }
+        dersOzet[ders].total++;
+
         if (s.result_status === 'correct') {
           dogru++;
+          dersOzet[ders].correct++;
         } else if (s.result_status === 'blank') {
           bos++;
-          dersHataSayisi[s.subject] = (dersHataSayisi[s.subject] || 0) + 1;
+          dersOzet[ders].blank++;
+          dersHataSayisi[ders] = (dersHataSayisi[ders] || 0) + 1;
+          if (konu && konu !== 'Otomatik yüklenen soru') {
+            const key = `${ders} — ${konu}`;
+            konuHataSayisi[key] = (konuHataSayisi[key] || 0) + 1;
+          }
         } else {
           yanlis++;
-          dersHataSayisi[s.subject] = (dersHataSayisi[s.subject] || 0) + 1;
+          dersOzet[ders].wrong++;
+          dersHataSayisi[ders] = (dersHataSayisi[ders] || 0) + 1;
+          if (konu && konu !== 'Otomatik yüklenen soru') {
+            const key = `${ders} — ${konu}`;
+            konuHataSayisi[key] = (konuHataSayisi[key] || 0) + 1;
+          }
         }
       }
 
@@ -650,6 +696,55 @@
       } else {
         topBox.classList.add('hidden');
       }
+
+      // Ders Bazlı Başarı Tablosu
+      const progressSection = document.getElementById('progress-section');
+      const progressBody = document.getElementById('subject-progress-body');
+      const dersSatirlari = Object.entries(dersOzet).sort((a, b) => b[1].total - a[1].total);
+
+      if (dersSatirlari.length === 0) {
+        progressSection.classList.add('hidden');
+        return;
+      }
+
+      progressSection.classList.remove('hidden');
+      progressBody.innerHTML = dersSatirlari.map(([ders, st]) => {
+        const yuzde = st.total > 0 ? Math.round((st.correct / st.total) * 100) : 0;
+        const barRenk = yuzde >= 75 ? 'bg-emerald-500' : (yuzde >= 50 ? 'bg-amber-500' : 'bg-rose-500');
+        return `
+          <tr>
+            <td class="py-2 pr-2 font-semibold text-slate-800">${escapeHtml(ders)}</td>
+            <td class="py-2 px-2 text-center text-slate-600">${st.total}</td>
+            <td class="py-2 px-2 text-center font-medium text-emerald-700">${st.correct}</td>
+            <td class="py-2 px-2 text-center font-medium text-rose-700">${st.wrong}</td>
+            <td class="py-2 px-2 text-center font-medium text-amber-700">${st.blank}</td>
+            <td class="py-2 pl-2">
+              <div class="flex items-center gap-2">
+                <div class="flex-1 bg-slate-100 rounded-full h-2 overflow-hidden">
+                  <div class="${barRenk} h-2 rounded-full" style="width:${yuzde}%"></div>
+                </div>
+                <span class="w-8 text-right font-semibold text-slate-700">%${yuzde}</span>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      // Odaklanılacak Konular (En çok hata/boş ilk 5)
+      const weakBox = document.getElementById('weak-topics-box');
+      const weakList = document.getElementById('weak-topics-list');
+      const konuSirali = Object.entries(konuHataSayisi).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      if (konuSirali.length > 0) {
+        weakBox.classList.remove('hidden');
+        weakList.innerHTML = konuSirali.map(([ad, adet]) => `
+          <li class="flex items-center justify-between gap-2 bg-rose-50/70 border border-rose-100 rounded-lg px-3 py-1.5">
+            <span>${escapeHtml(ad)}</span>
+            <span class="font-semibold text-rose-700 whitespace-nowrap">${adet} hata/boş</span>
+          </li>
+        `).join('');
+      } else {
+        weakBox.classList.add('hidden');
+      }
     }
 
     async function sorulariYukle(userId) {
@@ -658,7 +753,7 @@
 
       let statQuery = supabaseClient
         .from('question_logs')
-        .select('subject, result_status')
+        .select('subject, topic, result_status')
         .eq('student_id', userId);
       if (aktifOgrenciId) statQuery = statQuery.eq('child_id', aktifOgrenciId);
       if (baslangic) statQuery = statQuery.gte('created_at', baslangic);
