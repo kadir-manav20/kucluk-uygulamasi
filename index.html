@@ -76,16 +76,42 @@
     </div>
 
     <!-- ÖĞRENCİ (ÇOCUK) SEÇİCİ -->
-    <div class="no-print bg-indigo-50 border border-indigo-100 rounded-xl p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <p class="text-xs font-semibold text-indigo-700 uppercase tracking-wide">Aktif Öğrenci</p>
-        <p class="text-xs text-slate-500">Soru yüklemek ve rapor almak istediğiniz öğrenciyi seçin</p>
+        <!-- ÖĞRENCİ (ÇOCUK) SEÇİCİ & YÖNETİMİ -->
+    <div class="no-print bg-indigo-50 border border-indigo-100 rounded-xl p-4 mb-5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p class="text-xs font-semibold text-indigo-700 uppercase tracking-wide">Aktif Öğrenci</p>
+          <p class="text-xs text-slate-500">Soru yüklemek ve rapor almak istediğiniz öğrenciyi seçin</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="student-select"
+            class="px-4 py-2 rounded-lg border border-indigo-200 bg-white text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500 min-w-[180px]">
+            <option value="">Yükleniyor...</option>
+          </select>
+          <button id="toggle-add-student-btn" type="button"
+            class="text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-3 py-2 rounded-lg transition cursor-pointer">
+            + Ekle
+          </button>
+          <button id="delete-student-btn" type="button"
+            class="text-xs bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 font-semibold px-3 py-2 rounded-lg transition cursor-pointer">
+            Sil
+          </button>
+        </div>
       </div>
-      <select id="student-select"
-        class="px-4 py-2 rounded-lg border border-indigo-200 bg-white text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500 min-w-[200px]">
-        <option value="">Yükleniyor...</option>
-      </select>
+
+      <!-- Yeni Öğrenci Ekleme Formu (Gizli başlar) -->
+      <form id="add-student-form" class="hidden pt-3 border-t border-indigo-200/60 flex flex-wrap items-center gap-2">
+        <input id="new-student-name" type="text" placeholder="Ad Soyad (Örn: Ali Yılmaz)" required
+          class="flex-1 min-w-[160px] px-3 py-2 rounded-lg border border-indigo-200 bg-white text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+        <input id="new-student-grade" type="text" placeholder="Sınıf (Örn: 11. Sınıf)" required
+          class="w-32 px-3 py-2 rounded-lg border border-indigo-200 bg-white text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+        <button type="submit"
+          class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-4 py-2 rounded-lg transition cursor-pointer">
+          Kaydet
+        </button>
+      </form>
     </div>
+
 
     <!-- YENİ: HAFTALIK İSTATİSTİK ÖZETİ (HEM EKRANDA HEM PDF'TE GÖRÜNÜR) -->
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
@@ -289,6 +315,55 @@
           await sorulariYukle(aktifKullaniciId);
         }
       });
+    });
+    // Yeni Öğrenci Ekleme / Silme
+    const toggleAddStudentBtn = document.getElementById('toggle-add-student-btn');
+    const addStudentForm = document.getElementById('add-student-form');
+    const deleteStudentBtn = document.getElementById('delete-student-btn');
+
+    toggleAddStudentBtn.addEventListener('click', () => {
+      addStudentForm.classList.toggle('hidden');
+    });
+
+    addStudentForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!aktifKullaniciId) return;
+
+      const fullName = document.getElementById('new-student-name').value.trim();
+      const gradeLevel = document.getElementById('new-student-grade').value.trim();
+      if (!fullName || !gradeLevel) return;
+
+      const { error } = await supabaseClient
+        .from('students')
+        .insert({ parent_id: aktifKullaniciId, full_name: fullName, grade_level: gradeLevel });
+
+      if (error) {
+        alert('Öğrenci eklenemedi: ' + error.message);
+        return;
+      }
+
+      addStudentForm.reset();
+      addStudentForm.classList.add('hidden');
+      await verileriYukle(aktifKullaniciId);
+    });
+
+    deleteStudentBtn.addEventListener('click', async () => {
+      if (!aktifOgrenciId || !aktifKullaniciId) return;
+      const seciliMetin = studentSelect.options[studentSelect.selectedIndex]?.text || 'bu öğrenciyi';
+      if (!confirm(`${seciliMetin} kaydını silmek istediğinize emin misiniz?`)) return;
+
+      const { error } = await supabaseClient
+        .from('students')
+        .delete()
+        .eq('id', aktifOgrenciId)
+        .eq('parent_id', aktifKullaniciId);
+
+      if (error) {
+        alert('Öğrenci silinemedi: ' + error.message);
+        return;
+      }
+
+      await verileriYukle(aktifKullaniciId);
     });
 
     loginForm.addEventListener('submit', async (e) => {
@@ -570,6 +645,55 @@
         `;
       }
     }
+    // Yeni Öğrenci Ekleme / Silme
+    const toggleAddStudentBtn = document.getElementById('toggle-add-student-btn');
+    const addStudentForm = document.getElementById('add-student-form');
+    const deleteStudentBtn = document.getElementById('delete-student-btn');
+
+    toggleAddStudentBtn.addEventListener('click', () => {
+      addStudentForm.classList.toggle('hidden');
+    });
+
+    addStudentForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!aktifKullaniciId) return;
+
+      const fullName = document.getElementById('new-student-name').value.trim();
+      const gradeLevel = document.getElementById('new-student-grade').value.trim();
+      if (!fullName || !gradeLevel) return;
+
+      const { error } = await supabaseClient
+        .from('students')
+        .insert({ parent_id: aktifKullaniciId, full_name: fullName, grade_level: gradeLevel });
+
+      if (error) {
+        alert('Öğrenci eklenemedi: ' + error.message);
+        return;
+      }
+
+      addStudentForm.reset();
+      addStudentForm.classList.add('hidden');
+      await verileriYukle(aktifKullaniciId);
+    });
+
+    deleteStudentBtn.addEventListener('click', async () => {
+      if (!aktifOgrenciId || !aktifKullaniciId) return;
+      const seciliMetin = studentSelect.options[studentSelect.selectedIndex]?.text || 'bu öğrenciyi';
+      if (!confirm(`${seciliMetin} kaydını silmek istediğinize emin misiniz?`)) return;
+
+      const { error } = await supabaseClient
+        .from('students')
+        .delete()
+        .eq('id', aktifOgrenciId)
+        .eq('parent_id', aktifKullaniciId);
+
+      if (error) {
+        alert('Öğrenci silinemedi: ' + error.message);
+        return;
+      }
+
+      await verileriYukle(aktifKullaniciId);
+    });
 
     logoutBtn.addEventListener('click', async () => {
       await supabaseClient.auth.signOut();
