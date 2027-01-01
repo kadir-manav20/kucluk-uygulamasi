@@ -159,11 +159,11 @@
     <div class="no-print bg-slate-50 border border-slate-200 rounded-xl p-5 mb-6">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
         <h3 class="text-base font-bold text-slate-800">Soru / Test Sayfası Yükle</h3>
-        <span class="text-xs font-semibold bg-violet-100 text-violet-700 px-2.5 py-0.5 rounded-full">✨ AI Temizleme &amp; Analiz</span>
+        <span class="text-xs font-semibold bg-violet-100 text-violet-700 px-2.5 py-0.5 rounded-full">✨ AI &amp; Mükerrer Korumalı</span>
       </div>
 
       <div class="bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-lg p-3 mb-4">
-        <strong>İpucu:</strong> Daha yüksek doğruluk için fotoğrafı çekmeden önce yanlış soruların yanına belirgin bir <strong>Y</strong>, boş soruların yanına <strong>B</strong> harfi yazın. AI soruyu karalamalardan temizleyip PDF raporuna hazırlar.
+        <strong>İpucu:</strong> Daha yüksek doğruluk için yanlış soruların yanına belirgin bir <strong>Y</strong>, boş soruların yanına <strong>B</strong> harfi yazın. Sistem daha önce yüklenmiş aynı fotoğrafı veya aynı soruyu otomatik tespit edip engeller.
       </div>
 
       <form id="question-form" class="space-y-4">
@@ -267,6 +267,20 @@
       });
     }
 
+    async function fileToHash(file) {
+      const buffer = await file.arrayBuffer();
+      const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
+      return Array.from(new Uint8Array(hashBuffer))
+        .map(b => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+
+    function metniNormalizeEt(text) {
+      return (text || '')
+        .toLowerCase()
+        .replace(/[^a-zçğıöşü0-9]/g, '');
+    }
+
     function escapeHtml(text) {
       const div = document.createElement('div');
       div.textContent = text;
@@ -278,7 +292,7 @@
       seciliDosyalar = seciliDosyalar.concat(yeniDosyalar);
       selectedFilesInfo.textContent = seciliDosyalar.length === 0
         ? 'Henüz fotoğraf seçilmedi.'
-        : `${seciliDosyalar.length} fotoğraf analiz ve temizleme için hazır.`;
+        : `${seciliDosyalar.length} fotoğraf kontrol ve analiz için hazır.`;
     }
 
     qCamera.addEventListener('change', (e) => {
@@ -408,9 +422,31 @@
       qStatus.classList.add('hidden');
 
       let basarili = 0;
+      let mukerrerSayisi = 0;
+
+      // Öğrencinin mevcut kayıtlarını çek (Çift yükleme kontrolü)
+      let mevcutQuery = supabaseClient
+        .from('question_logs')
+        .select('image_hash, clean_question_text')
+        .eq('student_id', aktifKullaniciId);
+      if (aktifOgrenciId) {
+        mevcutQuery = mevcutQuery.eq('child_id', aktifOgrenciId);
+      }
+      const { data: mevcutKayitlar } = await mevcutQuery;
+
+      const mevcutHashler = new Set((mevcutKayitlar || []).map(k => k.image_hash).filter(Boolean));
+      const mevcutMetinler = new Set((mevcutKayitlar || []).map(k => metniNormalizeEt(k.clean_question_text)).filter(t => t.length > 20));
+
       for (let i = 0; i < seciliDosyalar.length; i++) {
         const file = seciliDosyalar[i];
-        qSubmitBtn.textContent = `AI Analiz & Temizleme (${i + 1}/${seciliDosyalar.length})...`;
+        qSubmitBtn.textContent = `Kontrol & Analiz (${i + 1}/${seciliDosyalar.length})...`;
+
+        // 1. Katman: Birebir aynı dosya kontrolü (SHA-256)
+        const dosyaHash = await fileToHash(file);
+        if (mevcutHashler.has(dosyaHash)) {
+          mukerrerSayisi++;
+          continue;
+        }
 
         let subject = 'Matematik';
         let topic = 'Otomatik yüklenen soru';
@@ -436,6 +472,13 @@
           }
         }
 
+        // 2. Katman: Farklı açıdan çekilmiş aynı soru kontrolü
+        const normMetin = metniNormalizeEt(cleanText);
+        if (normMetin.length > 20 && mevcutMetinler.has(normMetin)) {
+          mukerrerSayisi++;
+          continue;
+        }
+
         const dosyaUzantisi = file.name.split('.').pop() || 'jpg';
         const dosyaYolu = `${aktifKullaniciId}/${Date.now()}_${i}.${dosyaUzantisi}`;
 
@@ -455,10 +498,15 @@
             image_url: dosyaYolu,
             entry_type: entryType,
             result_status: resultStatus,
-            clean_question_text: cleanText || null
+            clean_question_text: cleanText || null,
+            image_hash: dosyaHash
           });
 
-        if (!dbError) basarili++;
+        if (!dbError) {
+          basarili++;
+          mevcutHashler.add(dosyaHash);
+          if (normMetin.length > 20) mevcutMetinler.add(normMetin);
+        }
       }
 
       qSubmitBtn.disabled = false;
@@ -466,11 +514,17 @@
       seciliDosyalar = [];
       selectedFilesInfo.textContent = 'Henüz fotoğraf seçilmedi.';
 
-      if (basarili > 0) {
-        qStatus.textContent = `${basarili} soru analiz edilip temizlendi ve kaydedildi!`;
-        qStatus.className = 'text-xs mt-2 text-emerald-600 font-medium';
+      if (basarili > 0 || mukerrerSayisi > 0) {
+        let mesaj = basarili > 0 ? `${basarili} yeni soru kaydedildi.` : '';
+        if (mukerrerSayisi > 0) {
+          mesaj += ` (${mukerrerSayisi} mükerrer/daha önce yüklenmiş soru engellendi.)`;
+        }
+        qStatus.textContent = mesaj.trim();
+        qStatus.className = basarili > 0
+          ? 'text-xs mt-2 text-emerald-600 font-medium'
+          : 'text-xs mt-2 text-amber-700 font-medium';
         qStatus.classList.remove('hidden');
-        await sorulariYukle(aktifKullaniciId);
+        if (basarili > 0) await sorulariYukle(aktifKullaniciId);
       } else {
         qStatus.textContent = 'Yükleme sırasında bir hata oluştu.';
         qStatus.className = 'text-xs mt-2 text-red-600';
