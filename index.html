@@ -81,7 +81,7 @@
       </div>
     </form>
 
-    <!-- Şifre Yenileme Formu (Mail linkinden dönünce açılır) -->
+    <!-- Şifre Yenileme Formu -->
     <form id="reset-form" class="hidden space-y-4" onsubmit="return false;">
       <div>
         <label class="block text-sm font-medium text-slate-700 mb-1">Yeni Şifre (en az 6 karakter)</label>
@@ -107,7 +107,7 @@
         <h2 id="parent-name" class="text-xl font-bold text-slate-800">Yükleniyor...</h2>
         <p id="print-student-title" class="hidden print:block text-sm font-semibold text-indigo-700 mt-1"></p>
         <p id="print-period-title" class="hidden print:block text-xs font-medium text-slate-600"></p>
-        <p class="hidden print:block text-xs text-slate-500">Bu rapor sadece yanlış (Y) ve boş (B) soruları ve AI tarafından temizlenmiş metinlerini içerir.</p>
+        <p class="hidden print:block text-xs text-slate-500">Bu rapor sadece yanlış (Y) ve boş (B) soruları, AI metinlerini ve çözüm notlarını içerir.</p>
       </div>
       <div class="no-print flex items-center gap-2">
         <button id="pdf-btn" type="button"
@@ -348,7 +348,6 @@
     const addStudentForm = document.getElementById('add-student-form');
     const deleteStudentBtn = document.getElementById('delete-student-btn');
 
-    // Şifre sıfırlama bağlantısından dönüldüğünü yakala
     supabaseClient.auth.onAuthStateChange((event) => {
       if (event === 'PASSWORD_RECOVERY') {
         loginCard.classList.remove('hidden');
@@ -692,6 +691,43 @@
       await sorulariYukle(aktifKullaniciId);
     }
 
+    async function soruNotuKaydet(soruId) {
+      if (!aktifKullaniciId) return;
+      const inputEl = document.getElementById(`note-input-${soruId}`);
+      const statusEl = document.getElementById(`note-status-${soruId}`);
+      const printTextEl = document.getElementById(`note-print-${soruId}`);
+      if (!inputEl) return;
+
+      const notMetni = inputEl.value.trim();
+
+      const { error } = await supabaseClient
+        .from('question_logs')
+        .update({ solution_note: notMetni || null })
+        .eq('id', soruId)
+        .eq('student_id', aktifKullaniciId);
+
+      if (error) {
+        alert('Not kaydedilemedi: ' + error.message);
+        return;
+      }
+
+      if (printTextEl) {
+        if (notMetni) {
+          printTextEl.textContent = notMetni;
+          printTextEl.parentElement.classList.remove('hidden');
+        } else {
+          printTextEl.textContent = '';
+          printTextEl.parentElement.classList.add('hidden');
+        }
+      }
+
+      if (statusEl) {
+        statusEl.textContent = 'Kaydedildi';
+        statusEl.classList.remove('hidden');
+        setTimeout(() => statusEl.classList.add('hidden'), 2000);
+      }
+    }
+
     async function soruSil(soruId) {
       if (!aktifKullaniciId) return;
       if (!confirm('Bu soruyu listeden silmek istediğinize emin misiniz?')) return;
@@ -947,7 +983,7 @@
 
       let query = supabaseClient
         .from('question_logs')
-        .select('id, subject, topic, entry_type, result_status, clean_question_text, image_url, created_at')
+        .select('id, subject, topic, entry_type, result_status, clean_question_text, solution_note, image_url, created_at')
         .eq('student_id', userId)
         .order('created_at', { ascending: false })
         .limit(50);
@@ -978,6 +1014,7 @@
         const link = signed?.signedUrl || '#';
         const turEtiketi = soru.entry_type === 'mock_exam' ? 'Deneme' : 'Günlük';
         const durum = soru.result_status || 'wrong';
+        const mevcutNot = soru.solution_note || '';
 
         let durumEtiket = 'Yanlış (Y)';
         let durumRenk = 'bg-rose-100 text-rose-700';
@@ -1023,7 +1060,34 @@
                 </button>
               </div>
             </div>
+
             ${temizMetinHtml}
+
+            <!-- Çözüm / Koç Notu Alanı (Ekran) -->
+            <div class="no-print mt-3 pt-3 border-t border-slate-100">
+              <label for="note-input-${soru.id}" class="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
+                Çözüm / Koç Notu
+              </label>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <textarea id="note-input-${soru.id}" rows="2"
+                  placeholder="Örn: İşaret hatası yapıldı, parantez açılımlarına dikkat et..."
+                  class="flex-1 px-3 py-2 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none resize-y">${escapeHtml(mevcutNot)}</textarea>
+                <div class="flex sm:flex-col items-center justify-end gap-1">
+                  <button type="button" onclick="soruNotuKaydet('${soru.id}')"
+                    class="w-full sm:w-auto text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-3 py-2 rounded-lg transition cursor-pointer whitespace-nowrap">
+                    Notu Kaydet
+                  </button>
+                  <span id="note-status-${soru.id}" class="hidden text-[11px] font-semibold text-emerald-600">Kaydedildi</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Çözüm / Koç Notu (PDF Çıktısı) -->
+            <div class="hidden print:block mt-3 p-3 bg-indigo-50 border border-indigo-200 rounded-lg text-xs text-slate-800 ${mevcutNot ? '' : 'hidden'}">
+              <p class="font-semibold text-indigo-700 mb-0.5">Çözüm / Koç Notu:</p>
+              <p id="note-print-${soru.id}" class="whitespace-pre-line">${escapeHtml(mevcutNot)}</p>
+            </div>
+
             <div class="hidden print:block mt-3">
               <p class="text-[11px] font-semibold text-slate-400 mb-1">Orijinal Soru Görseli:</p>
               <img src="${link}" alt="Soru" class="max-h-72 rounded-lg border border-slate-200" />
