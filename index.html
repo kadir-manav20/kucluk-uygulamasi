@@ -48,7 +48,6 @@
         class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg transition cursor-pointer">
         Giriş Yap
       </button>
-
     </form>
 
     <p id="error-msg" class="text-red-600 text-sm mt-4 text-center hidden"></p>
@@ -244,7 +243,6 @@
 
     const loginCard = document.getElementById('login-card');
     const dashboardCard = document.getElementById('dashboard-card');
-    const loginForm = document.getElementById('login-form');
     const errorMsg = document.getElementById('error-msg');
     const logoutBtn = document.getElementById('logout-btn');
     const pdfBtn = document.getElementById('pdf-btn');
@@ -319,7 +317,7 @@
       });
     });
 
-        async function girisYap() {
+    async function girisYap() {
       errorMsg.classList.add('hidden');
       const email = document.getElementById('email').value.trim();
       const password = document.getElementById('password').value;
@@ -340,7 +338,6 @@
       aktifKullaniciId = data.user.id;
       await verileriYukle(aktifKullaniciId);
     }
-
 
     async function verileriYukle(userId) {
       loginCard.classList.add('hidden');
@@ -632,4 +629,31 @@
 
     deleteStudentBtn.addEventListener('click', async () => {
       if (!aktifOgrenciId || !aktifKullaniciId) return;
-      const seciliMetin = studentSelect.options
+      const seciliMetin = studentSelect.options[studentSelect.selectedIndex]?.text || 'bu öğrenciyi';
+      if (!confirm(`${seciliMetin} kaydını silmek istediğinize emin misiniz?`)) return;
+
+      const { error } = await supabaseClient
+        .from('students')
+        .delete()
+        .eq('id', aktifOgrenciId)
+        .eq('parent_id', aktifKullaniciId);
+
+      if (error) {
+        alert('Öğrenci silinemedi: ' + error.message);
+        return;
+      }
+
+      await verileriYukle(aktifKullaniciId);
+    });
+
+    logoutBtn.addEventListener('click', async () => {
+      await supabaseClient.auth.signOut();
+      aktifKullaniciId = null;
+      aktifOgrenciId = null;
+      seciliDosyalar = [];
+      dashboardCard.classList.add('hidden');
+      loginCard.classList.remove('hidden');
+    });
+  </script>
+</body>
+</html>
