@@ -2,7 +2,7 @@
   "name": "Öğrenci Koçluk Takip Paneli",
   "short_name": "Koçluk",
   "description": "Veli, öğrenci ve koç hata takip uygulaması",
-  "start_url": "./",
+  "start_url": "./panel.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f1f5f9",

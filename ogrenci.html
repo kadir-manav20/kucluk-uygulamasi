@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <title>Öğrenci Soru Yükleme</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#4f46e5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Koçluk Öğrenci" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-100 min-h-screen flex items-center justify-center p-4 font-sans">
+
+  <!-- 1. ÖĞRENCİ GİRİŞ EKRANI -->
+  <div id="student-login-card" class="bg-white w-full max-w-md rounded-2xl shadow-lg p-7 border border-slate-200">
+    <div class="text-center mb-6">
+      <div class="w-14 h-14 bg-indigo-600 rounded-2xl mx-auto mb-3 flex items-center justify-center text-white text-2xl shadow-sm">
+        🎓
+      </div>
+      <h1 class="text-xl font-bold text-slate-800">Öğrenci Soru Yükleme</h1>
+      <p class="text-xs text-slate-500 mt-1">Veli veya koçunuzun verdiği kullanıcı adı ve şifreyle giriş yapın</p>
+    </div>
+
+    <form id="student-login-form" class="space-y-4">
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1">Kullanıcı Adı</label>
+        <input id="st-username" type="text" placeholder="Örn: efe10" required autocomplete="username"
+          class="w-full px-4 py-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none" />
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1">Şifre</label>
+        <input id="st-password" type="password" placeholder="Şifreniz" required autocomplete="current-password"
+          class="w-full px-4 py-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none" />
+      </div>
+
+      <button id="st-login-btn" type="submit"
+        class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg transition cursor-pointer">
+        Giriş Yap
+      </button>
+    </form>
+
+    <p id="st-login-error" class="hidden text-xs text-red-600 text-center mt-4 font-medium"></p>
+
+    <p class="text-[11px] text-slate-400 text-center mt-6">
+      Veli veya koç musunuz? <a href="panel.html" class="text-indigo-600 hover:underline font-medium">Yönetim Paneli</a>
+    </p>
+  </div>
+
+  <!-- 2. ÖĞRENCİ SORU YÜKLEME EKRANI -->
+  <div id="student-app-card" class="hidden bg-white w-full max-w-md rounded-2xl shadow-lg p-6 border border-slate-200 my-4">
+    <div class="flex items-center justify-between gap-2 border-b border-slate-200 pb-4 mb-5">
+      <div>
+        <p class="text-[11px] uppercase tracking-wider text-indigo-600 font-semibold">Öğrenci Paneli</p>
+        <h2 id="st-fullname" class="text-lg font-bold text-slate-800">-</h2>
+        <p id="st-grade" class="text-xs text-slate-500">-</p>
+      </div>
+      <button type="button" onclick="cikisYap()"
+        class="text-xs text-slate-500 hover:text-red-600 border border-slate-200 hover:border-red-200 px-3 py-1.5 rounded-lg font-medium cursor-pointer">
+        Çıkış
+      </button>
+    </div>
+
+    <!-- Veli üyeliği aktif değilse uyarı -->
+    <div id="st-pending-box" class="hidden bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-4 text-xs leading-relaxed">
+      <p class="font-bold mb-1">⏳ Üyelik Onay Bekliyor</p>
+      <p>Veli veya koç hesabınız henüz aktif edilmediği için şu an soru yüklenemiyor. Onay tamamlandığında tekrar deneyin.</p>
+    </div>
+
+    <!-- Kamera / Galeri Yükleme Formu -->
+    <form id="st-upload-form" class="space-y-4">
+      <div class="bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-lg p-3">
+        <strong>İpucu:</strong> Yanlış soruların yanına <strong>Y</strong>, boş soruların yanına <strong>B</strong> yazıp net bir fotoğraf çekin.
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Kayıt Türü</label>
+        <select id="st-entry-type"
+          class="w-full px-3 py-2.5 rounded-lg border border-slate-300 bg-white text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+          <option value="weekday_practice">Günlük Soru</option>
+          <option value="mock_exam">Deneme Sınavı</option>
+        </select>
+      </div>
+
+      <label class="flex items-center gap-2 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2.5 cursor-pointer">
+        <input id="st-use-ai" type="checkbox" checked class="w-4 h-4 accent-indigo-600" />
+        <span>Y/B harfini oku ve soruyu AI ile analiz et</span>
+      </label>
+
+      <div class="grid grid-cols-1 gap-2.5">
+        <label class="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm py-3 px-4 rounded-xl cursor-pointer transition shadow-sm">
+          <span>📷 Kamera ile Soru Çek</span>
+          <input id="st-camera" type="file" accept="image/*" capture="environment" class="hidden" />
+        </label>
+        <label class="flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-semibold text-sm py-3 px-4 rounded-xl cursor-pointer transition">
+          <span>🖼️ Galeriden Fotoğraf Seç</span>
+          <input id="st-gallery" type="file" accept="image/*" multiple class="hidden" />
+        </label>
+      </div>
+
+      <p id="st-files-info" class="text-xs text-slate-500 text-center">Henüz fotoğraf seçilmedi.</p>
+
+      <button id="st-submit-btn" type="submit"
+        class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold py-3 rounded-xl transition cursor-pointer">
+        Gönder ve Kaydet
+      </button>
+
+      <p id="st-status" class="hidden text-xs text-center font-medium"></p>
+    </form>
+
+    <!-- Bu oturumda yüklenenler -->
+    <div id="st-recent-box" class="hidden mt-6 pt-4 border-t border-slate-200">
+      <p class="text-xs font-bold text-slate-700 mb-2">Az Önce Yüklenenler</p>
+      <ul id="st-recent-list" class="space-y-1.5 text-xs text-slate-600"></ul>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://byidpbiixsrnwaijzeuz.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_oQsrJ5ijOQwmA8PSmh5yGw_A09U7LNo';
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let oturum = null; // { username, password, student_id, parent_id, full_name, grade_level, sub_status }
+    let seciliDosyalar = [];
+
+    const loginCard = document.getElementById('student-login-card');
+    const appCard = document.getElementById('student-app-card');
+    const loginForm = document.getElementById('student-login-form');
+    const loginErr = document.getElementById('st-login-error');
+    const uploadForm = document.getElementById('st-upload-form');
+    const pendingBox = document.getElementById('st-pending-box');
+    const filesInfo = document.getElementById('st-files-info');
+    const submitBtn = document.getElementById('st-submit-btn');
+    const statusEl = document.getElementById('st-status');
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function fileToHash(file) {
+      const buffer = await file.arrayBuffer();
+      const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
+      return Array.from(new Uint8Array(hashBuffer))
+        .map(b => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+
+    function dosyalariEkle(fileList) {
+      seciliDosyalar = seciliDosyalar.concat(Array.from(fileList));
+      filesInfo.textContent = seciliDosyalar.length === 0
+        ? 'Henüz fotoğraf seçilmedi.'
+        : `${seciliDosyalar.length} fotoğraf gönderime hazır.`;
+    }
+
+    document.getElementById('st-camera').addEventListener('change', (e) => {
+      dosyalariEkle(e.target.files);
+      e.target.value = '';
+    });
+
+    document.getElementById('st-gallery').addEventListener('change', (e) => {
+      dosyalariEkle(e.target.files);
+      e.target.value = '';
+    });
+
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      loginErr.classList.add('hidden');
+
+      const username = document.getElementById('st-username').value.trim();
+      const password = document.getElementById('st-password').value;
+
+      const { data, error } = await supabaseClient.rpc('student_login_check', {
+        p_username: username,
+        p_password: password
+      });
+
+      if (error) {
+        loginErr.textContent = 'Bağlantı hatası: ' + error.message;
+        loginErr.classList.remove('hidden');
+        return;
+      }
+
+      if (!data || data.length === 0) {
+        loginErr.textContent = 'Kullanıcı adı veya şifre hatalı.';
+        loginErr.classList.remove('hidden');
+        return;
+      }
+
+      const st = data[0];
+      oturum = { ...st, username, password };
+
+      document.getElementById('st-fullname').textContent = st.full_name;
+      document.getElementById('st-grade').textContent = st.grade_level || 'Öğrenci';
+
+      loginCard.classList.add('hidden');
+      appCard.classList.remove('hidden');
+
+      if (st.sub_status !== 'active') {
+        pendingBox.classList.remove('hidden');
+        uploadForm.classList.add('hidden');
+      } else {
+        pendingBox.classList.add('hidden');
+        uploadForm.classList.remove('hidden');
+      }
+    });
+
+    uploadForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!oturum) return;
+      if (seciliDosyalar.length === 0) {
+        statusEl.textContent = 'Lütfen önce kamera ile çekin veya galeriden fotoğraf seçin.';
+        statusEl.className = 'text-xs text-center font-medium text-red-600';
+        statusEl.classList.remove('hidden');
+        return;
+      }
+
+      const entryType = document.getElementById('st-entry-type').value;
+      const useAi = document.getElementById('st-use-ai').checked;
+
+      submitBtn.disabled = true;
+      statusEl.classList.add('hidden');
+
+      let basarili = 0;
+      const recentBox = document.getElementById('st-recent-box');
+      const recentList = document.getElementById('st-recent-list');
+
+      for (let i = 0; i < seciliDosyalar.length; i++) {
+        const file = seciliDosyalar[i];
+        submitBtn.textContent = `Gönderiliyor (${i + 1}/${seciliDosyalar.length})...`;
+
+        const hash = await fileToHash(file);
+        let subject = 'Matematik';
+        let topic = 'Öğrenci tarafından yüklendi';
+        let resultStatus = 'wrong';
+        let cleanText = '';
+
+        if (useAi) {
+          try {
+            const imageBase64 = await fileToBase64(file);
+            const { data: aiData, error: aiErr } = await supabaseClient.functions.invoke('analyze-question', {
+              body: { imageBase64, mimeType: file.type || 'image/jpeg' }
+            });
+            if (!aiErr && aiData && !aiData.error) {
+              if (aiData.subject) subject = aiData.subject;
+              if (aiData.topic) topic = aiData.topic;
+              if (aiData.clean_question_text) cleanText = aiData.clean_question_text;
+              if (['correct', 'wrong', 'blank'].includes(aiData.result_status)) {
+                resultStatus = aiData.result_status;
+              }
+            }
+          } catch (err) {
+            console.warn('AI analizi atlandı:', err);
+          }
+        }
+
+        const ext = file.name.split('.').pop() || 'jpg';
+        const filePath = `student_uploads/${oturum.student_id}_${Date.now()}_${i}.${ext}`;
+
+        const { error: upErr } = await supabaseClient.storage
+          .from('soru-fotograflari')
+          .upload(filePath, file);
+
+        if (upErr) {
+          console.error('Upload hatası:', upErr);
+          continue;
+        }
+
+        const { error: rpcErr } = await supabaseClient.rpc('student_upload_question', {
+          p_username: oturum.username,
+          p_password: oturum.password,
+          p_subject: subject,
+          p_topic: topic,
+          p_image_url: filePath,
+          p_entry_type: entryType,
+          p_result_status: resultStatus,
+          p_clean_text: cleanText,
+          p_image_hash: hash
+        });
+
+        if (!rpcErr) {
+          basarili++;
+          recentBox.classList.remove('hidden');
+          const li = document.createElement('li');
+          li.className = 'bg-emerald-50 border border-emerald-200 text-emerald-800 px-3 py-1.5 rounded-lg';
+          li.textContent = `✓ ${subject} — ${topic}`;
+          recentList.prepend(li);
+        } else {
+          statusEl.textContent = rpcErr.message;
+          statusEl.className = 'text-xs text-center font-medium text-red-600';
+          statusEl.classList.remove('hidden');
+        }
+      }
+
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Gönder ve Kaydet';
+      seciliDosyalar = [];
+      filesInfo.textContent = 'Henüz fotoğraf seçilmedi.';
+
+      if (basarili > 0) {
+        statusEl.textContent = `${basarili} soru başarıyla veli/koç paneline gönderildi!`;
+        statusEl.className = 'text-xs text-center font-medium text-emerald-700';
+        statusEl.classList.remove('hidden');
+      }
+    });
+
+    function cikisYap() {
+      oturum = null;
+      seciliDosyalar = [];
+      document.getElementById('st-recent-list').innerHTML = '';
+      document.getElementById('st-recent-box').classList.add('hidden');
+      loginForm.reset();
+      appCard.classList.add('hidden');
+      loginCard.classList.remove('hidden');
+    }
+  </script>
+</body>
+</html>
