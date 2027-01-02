@@ -3,8 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" href="data:," />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <title>Koçluk Takip Paneli</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#4f46e5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Koçluk" />
+  <link rel="apple-touch-icon" href="icon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
@@ -285,14 +291,15 @@
         <p id="total-price" class="text-lg font-bold mt-0.5">-</p>
       </div>
     </div>
+
     <!-- ONAY BEKLEYEN ÜYE UYARISI -->
-<div id="pending-warning-box" class="hidden no-print bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-5 mb-6 text-sm">
-  <p class="font-bold mb-1">⏳ Üyeliğiniz Onay Bekliyor</p>
-  <p class="text-xs leading-relaxed">
-    Hesabınız oluşturuldu ancak soru yükleme ve AI analiz özelliği koç/yönetici onayı sonrasında aktif olacaktır.
-    Ödeme veya onay işleminiz tamamlandığında sayfayı yenileyerek hemen soru yüklemeye başlayabilirsiniz.
-  </p>
-</div>
+    <div id="pending-warning-box" class="hidden no-print bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-5 mb-6 text-sm">
+      <p class="font-bold mb-1">⏳ Üyeliğiniz Onay Bekliyor</p>
+      <p class="text-xs leading-relaxed">
+        Hesabınız oluşturuldu ancak soru yükleme ve AI analiz özelliği koç/yönetici onayı sonrasında aktif olacaktır.
+        Ödeme veya onay işleminiz tamamlandığında sayfayı yenileyerek hemen soru yüklemeye başlayabilirsiniz.
+      </p>
+    </div>
 
     <!-- AI DESTEKLİ SORU / DENEME YÜKLEME FORMU -->
     <div id="upload-form-box" class="no-print bg-slate-50 border border-slate-200 rounded-xl p-5 mb-6">
@@ -800,12 +807,13 @@
         banner.classList.remove('hidden');
         document.getElementById('student-selector-box').classList.add('hidden');
         document.getElementById('upload-form-box').classList.add('hidden');
+        document.getElementById('pending-warning-box').classList.add('hidden');
         document.getElementById('sub-summary-cards').classList.add('hidden');
       } else {
         banner.classList.add('hidden');
         document.getElementById('student-selector-box').classList.remove('hidden');
-        document.getElementById('upload-form-box').classList.remove('hidden');
         document.getElementById('sub-summary-cards').classList.remove('hidden');
+        await abonelikKartiYukle(aktifKullaniciId);
       }
 
       printStudentTitle.textContent = `Öğrenci: ${etiket}`;
@@ -816,42 +824,40 @@
       aktifVeliId = aktifKullaniciId;
       document.getElementById('viewing-banner').classList.add('hidden');
       document.getElementById('student-selector-box').classList.remove('hidden');
-      document.getElementById('upload-form-box').classList.remove('hidden');
       document.getElementById('sub-summary-cards').classList.remove('hidden');
       await verileriYukle(aktifKullaniciId);
     }
 
     async function abonelikKartiYukle(userId) {
-  const { data: abonelik } = await supabaseClient
-    .from('subscriptions')
-    .select('active_children_count, unit_price_tl, total_price_tl, status')
-    .eq('parent_id', userId)
-    .maybeSingle();
+      const { data: abonelik } = await supabaseClient
+        .from('subscriptions')
+        .select('active_children_count, unit_price_tl, total_price_tl, status')
+        .eq('parent_id', userId)
+        .maybeSingle();
 
-  const pendingBox = document.getElementById('pending-warning-box');
-  const uploadBox = document.getElementById('upload-form-box');
+      const pendingBox = document.getElementById('pending-warning-box');
+      const uploadBox = document.getElementById('upload-form-box');
 
-  if (abonelik) {
-    document.getElementById('children-count').textContent = abonelik.active_children_count;
-    document.getElementById('unit-price').textContent = `${abonelik.unit_price_tl} TL`;
-    document.getElementById('total-price').textContent = `${abonelik.total_price_tl} TL`;
-    const statusEl = document.getElementById('sub-status');
-    statusEl.textContent = durumTurkce(abonelik.status);
-    statusEl.className = abonelik.status === 'active'
-      ? 'text-lg font-bold text-emerald-700 mt-0.5'
-      : 'text-lg font-bold text-amber-700 mt-0.5';
+      if (abonelik) {
+        document.getElementById('children-count').textContent = abonelik.active_children_count;
+        document.getElementById('unit-price').textContent = `${abonelik.unit_price_tl} TL`;
+        document.getElementById('total-price').textContent = `${abonelik.total_price_tl} TL`;
+        const statusEl = document.getElementById('sub-status');
+        statusEl.textContent = durumTurkce(abonelik.status);
+        statusEl.className = abonelik.status === 'active'
+          ? 'text-lg font-bold text-emerald-700 mt-0.5'
+          : 'text-lg font-bold text-amber-700 mt-0.5';
 
-    // Koç değilse ve abonelik active değilse soru yükleme formunu gizle, uyarı göster
-    if (!kullaniciKocMu && abonelik.status !== 'active' && aktifVeliId === aktifKullaniciId) {
-      pendingBox.classList.remove('hidden');
-      uploadBox.classList.add('hidden');
-    } else if (aktifVeliId === aktifKullaniciId) {
-      pendingBox.classList.add('hidden');
-      uploadBox.classList.remove('hidden');
+        // Koç değilse ve abonelik active değilse soru yükleme formunu gizle, uyarı göster
+        if (!kullaniciKocMu && abonelik.status !== 'active' && aktifVeliId === aktifKullaniciId) {
+          pendingBox.classList.remove('hidden');
+          uploadBox.classList.add('hidden');
+        } else if (aktifVeliId === aktifKullaniciId) {
+          pendingBox.classList.add('hidden');
+          uploadBox.classList.remove('hidden');
+        }
+      }
     }
-  }
-}
-
 
     async function verileriYukle(userId) {
       loginCard.classList.add('hidden');
@@ -1091,7 +1097,7 @@
         qStatus.classList.remove('hidden');
         if (basarili > 0) await sorulariYukle(aktifVeliId);
       } else {
-        qStatus.textContent = 'Yükleme sırasında bir hata oluştu.';
+        qStatus.textContent = 'Yükleme sırasında bir hata oluştu veya üyeliğiniz onay bekliyor.';
         qStatus.className = 'text-xs mt-2 text-red-600';
         qStatus.classList.remove('hidden');
       }
